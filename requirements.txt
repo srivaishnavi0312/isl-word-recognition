@@ -1,0 +1,32 @@
+
+# Computer Vision
+opencv-python==4.10.0.84
+mediapipe==0.10.21
+
+# Deep Learning
+tensorflow==2.15.1
+
+# Machine Learning
+scikit-learn==1.5.2
+
+# Numerical Computing
+numpy==1.26.4
+
+# Data Visualization
+matplotlib==3.9.2
+seaborn==0.13.2
+
+# Web Application
+streamlit==1.39.0
+
+# Google Gemini API
+google-genai==1.0.0
+
+# Offline Text-to-Speech
+pyttsx3==2.98
+
+# Video Processing
+imageio[ffmpeg]==2.36.0
+
+# Supporting Libraries
+Pillow==10.4.0
