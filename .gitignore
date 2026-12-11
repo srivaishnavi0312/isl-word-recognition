@@ -22,3 +22,7 @@ __pycache__/
 # OS files
 Thumbs.db
 .DS_Store
+# Large trained models - keep locally, exclude from GitHub
+models/isl_ensemble.joblib
+models/knn.joblib
+models/random_forest.joblib

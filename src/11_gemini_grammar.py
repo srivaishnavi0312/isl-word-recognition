@@ -8,10 +8,19 @@ from google import genai
 # Project root directory
 ROOT = Path(__file__).resolve().parent.parent
 
-# Load environment variables
+# Load local environment variables
 load_dotenv(ROOT / ".env")
 
+# Support both local .env and Streamlit Cloud Secrets
 API_KEY = os.getenv("GEMINI_API_KEY")
+
+if not API_KEY:
+    try:
+        import streamlit as st
+        API_KEY = st.secrets.get("GEMINI_API_KEY")
+    except Exception:
+        API_KEY = None
+
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 def correct_grammar(input_text):
