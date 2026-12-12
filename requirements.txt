@@ -14,3 +14,4 @@ Pillow
 av
 streamlit-webrtc
 python-dotenv
+pyttsx3
