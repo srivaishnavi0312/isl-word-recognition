@@ -13,7 +13,6 @@ import mediapipe as mp
 import numpy as np
 import streamlit as st
 from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
-from tensorflow.keras.models import load_model
 
 
 # ============================================================
@@ -155,6 +154,7 @@ def load_static_resources():
 
 @st.cache_resource
 def load_dynamic_resources():
+    from tensorflow.keras.models import load_model
     if not DYNAMIC_MODEL_PATH.exists():
         raise FileNotFoundError(
             f"LSTM model missing: {DYNAMIC_MODEL_PATH}"
@@ -328,6 +328,7 @@ def extract_static_features(image):
 
 def predict_static_image(image):
     features = extract_static_features(image)
+    static_model, static_labels = load_static_resources()0
 
     if features is None:
         return None, 0.0, "No hand detected in the image."
@@ -457,7 +458,7 @@ def predict_dynamic_sequence(frames):
 
     if error:
         return None, 0.0, error
-
+    dynamic_model, dynamic_labels = load_dynamic_resources()
     input_data = sequence.reshape(1, SEQUENCE_LENGTH, FEATURE_COUNT)
     predictions = dynamic_model.predict(input_data, verbose=0)
     probabilities = predictions[0]
@@ -594,7 +595,7 @@ def match_frame_to_static_dataset(frame, hands_detector=None):
 
         if best_label is not None and best_score >= CONFIDENCE_THRESHOLD:
             return best_label, max(0.0, min(1.0, best_score))
-
+    static_model, static_labels = load_static_resources()
     probs = static_model.predict_proba(feats.reshape(1, FEATURE_COUNT))[0]
     best_idx = int(np.argmax(probs))
     label = decode_label(static_model.classes_[best_idx], static_labels)
@@ -710,7 +711,7 @@ class FrameCollector(VideoProcessorBase):
         seq = np.asarray(buf, dtype=np.float32)
         if seq.shape != (SEQUENCE_LENGTH, FEATURE_COUNT):
             return
-
+        dynamic_model, dynamic_labels = load_dynamic_resources()
         probs = dynamic_model.predict(
             seq.reshape(1, SEQUENCE_LENGTH, FEATURE_COUNT),
             verbose=0,
