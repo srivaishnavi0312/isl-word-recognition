@@ -1,39 +1,29 @@
+import platform
+import subprocess
+import tempfile
+from pathlib import Path
+import streamlit as st
 
-import pyttsx3
-
-def speak_text(text):
-    """
-    Convert English text into speech offline using pyttsx3.
-    """
-
+def speak_text(text: str):
     if not text or not text.strip():
-        print("No text available for speech.")
         return
 
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
+        wav_path = tmp.name
+
     try:
-        engine = pyttsx3.init()
+        if platform.system() == "Windows":
+            import pyttsx3
+            engine = pyttsx3.init()
+            engine.save_to_file(text.strip(), wav_path)
+            engine.runAndWait()
+        else:
+            subprocess.run(
+                ["espeak", "-w", wav_path, text.strip()],
+                check=True,
+            )
 
-        # Speech settings
-        engine.setProperty("rate", 150)
-        engine.setProperty("volume", 1.0)
-
-        # Speak corrected English text
-        engine.say(text)
-        engine.runAndWait()
-
-        engine.stop()
-
-        print("Text-to-Speech completed successfully!")
-
-    except Exception as error:
-        print("TTS error:", error)
-
-if __name__ == "__main__":
-
-    print("=" * 40)
-    print("OFFLINE ISL TEXT-TO-SPEECH TEST")
-    print("=" * 40)
-
-    sample_text = input("\nEnter text to speak: ")
-
-    speak_text(sample_text)
+        audio_bytes = Path(wav_path).read_bytes()
+        st.audio(audio_bytes, format="audio/wav", autoplay=True)
+    finally:
+        Path(wav_path).unlink(missing_ok=True)
