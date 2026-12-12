@@ -1,9 +1,9 @@
 opencv-python-headless
 mediapipe
 tensorflow
-scikit-learn
+scikit-learn==1.5.2
 joblib
-numpy
+numpy==1.26.4
 matplotlib
 seaborn
 streamlit
