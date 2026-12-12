@@ -13,3 +13,4 @@ imageio[ffmpeg]
 Pillow
 av
 streamlit-webrtc
+python-dotenv
