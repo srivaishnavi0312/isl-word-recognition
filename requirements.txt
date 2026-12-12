@@ -11,3 +11,4 @@ google-genai
 gTTS
 imageio[ffmpeg]
 Pillow
+av
