@@ -1,18 +1,36 @@
-opencv-python-headless
-mediapipe
-tensorflow
+# Computer Vision
+opencv-python-headless==4.10.0.84
+mediapipe==0.10.21
+
+# Deep Learning
+tensorflow==2.15.1
+
+# Machine Learning (Pinned to match saved .joblib models)
 scikit-learn==1.5.2
 joblib
+
+# Numerical Computing (Pinned to match saved .joblib models)
 numpy==1.26.4
-matplotlib
-seaborn
-streamlit
-google-genai
-gTTS
-imageio[ffmpeg]
-Pillow
-av
+
+# Data Visualization
+matplotlib==3.9.2
+seaborn==0.13.2
+
+# Web Application & Streaming
+streamlit==1.39.0
 streamlit-webrtc
+av
+
+# Google Gemini API & Environment
+google-genai==1.0.0
 python-dotenv
-pyttsx3
+
+# Offline Text-to-Speech
+pyttsx3==2.98
+
+# Video Processing & Model Download
+imageio[ffmpeg]==2.36.0
 gdown
+
+# Supporting Libraries
+Pillow==10.4.0
