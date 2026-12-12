@@ -18,7 +18,8 @@ seaborn==0.13.2
 
 # Web Application & Streaming
 streamlit==1.39.0
-streamlit-webrtc
+streamlit-webrtc==0.53.0
+pyarrow
 av
 
 # Google Gemini API & Environment
