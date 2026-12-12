@@ -1,35 +1,33 @@
+
 import importlib.util
 import json
-import os
 import tempfile
 import threading
-from collections import Counter
 from pathlib import Path
-
 import av
+from collections import deque, Counter
 import cv2
-import gdown
 import joblib
 import mediapipe as mp
 import numpy as np
 import streamlit as st
-from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
+import os
+import gdown
+import streamlit as st
+
+
+
+from streamlit_webrtc import (
+    VideoProcessorBase,
+    WebRtcMode,
+    webrtc_streamer
+)
+
 from tensorflow.keras.models import load_model
 
 
 # ============================================================
-# 1. STREAMLIT PAGE CONFIGURATION (MUST BE FIRST ST COMMAND)
-# ============================================================
-
-st.set_page_config(
-    page_title="ISL Recognition System",
-    page_icon="🤟",
-    layout="wide",
-)
-
-
-# ============================================================
-# 2. PATHS, MODEL DOWNLOADER, AND CONFIGURATION
+# 1. PATHS AND CONFIGURATION
 # ============================================================
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,31 +49,26 @@ FEATURE_COUNT = 126
 CONFIDENCE_THRESHOLD = 0.60
 MAX_VIDEO_FRAMES = 1800
 FRAME_SAMPLE_INTERVAL = 3
-
-
 @st.cache_resource
 def ensure_models_downloaded():
-    models_dir = ROOT / "models"
-    models_dir.mkdir(parents=True, exist_ok=True)
+    os.makedirs("models", exist_ok=True)
     model_files = {
-        models_dir / "isl_ensemble.joblib": "https://drive.google.com/uc?id=1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK",
-        models_dir / "random_forest.joblib": "https://drive.google.com/uc?id=14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF",
-        models_dir / "knn.joblib": "https://drive.google.com/uc?id=1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk",
+        "models/isl_ensemble.joblib": "https://drive.google.com/file/d/1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK/view?usp=sharing",
+        "models/random_forest.joblib": "https://drive.google.com/file/d/14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF/view?usp=sharing",
+        "models/knn.joblib": "https://drive.google.com/file/d/1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk/view?usp=sharing",
     }
     for path, url in model_files.items():
-        if not path.exists() or path.stat().st_size < 1024 * 1024:
-            with st.spinner(f"Downloading {path.name}..."):
-                gdown.download(url, str(path), quiet=False)
-
+        if not os.path.exists(path) or os.path.getsize(path) < 1024 * 1024:
+            with st.spinner(f"Downloading {os.path.basename(path)}..."):
+                gdown.download(url, path, quiet=False)
 
 ensure_models_downloaded()
-
-
 # ============================================================
-# 3. LOAD GEMINI AND OFFLINE TTS MODULES
+# 2. LOAD GEMINI AND OFFLINE TTS MODULES
 # ============================================================
 
 def load_local_module(module_name, file_name):
+
     module_path = ROOT / "src" / file_name
 
     if not module_path.exists():
@@ -85,7 +78,7 @@ def load_local_module(module_name, file_name):
 
     spec = importlib.util.spec_from_file_location(
         module_name,
-        module_path,
+        module_path
     )
 
     if spec is None or spec.loader is None:
@@ -101,12 +94,12 @@ def load_local_module(module_name, file_name):
 
 gemini_module = load_local_module(
     "gemini_grammar",
-    "11_gemini_grammar.py",
+    "11_gemini_grammar.py"
 )
 
 tts_module = load_local_module(
     "text_to_speech",
-    "12_text_to_speech.py",
+    "12_text_to_speech.py"
 )
 
 correct_grammar = gemini_module.correct_grammar
@@ -114,8 +107,14 @@ speak_text = tts_module.speak_text
 
 
 # ============================================================
-# 4. HEADER DISPLAY
+# 3. STREAMLIT CONFIGURATION
 # ============================================================
+
+st.set_page_config(
+    page_title="ISL Recognition System",
+    page_icon="🤟",
+    layout="wide"
+)
 
 st.title("🤟 Real-Time AI Indian Sign Language Recognition")
 
@@ -127,11 +126,12 @@ st.write(
 
 
 # ============================================================
-# 5. LOAD TRAINED MODELS
+# 4. LOAD TRAINED MODELS
 # ============================================================
 
 @st.cache_resource
 def load_static_resources():
+
     if not STATIC_MODEL_PATH.exists():
         raise FileNotFoundError(
             f"Static model missing: {STATIC_MODEL_PATH}"
@@ -147,8 +147,9 @@ def load_static_resources():
     with open(
         STATIC_LABEL_PATH,
         "r",
-        encoding="utf-8",
+        encoding="utf-8"
     ) as file:
+
         labels = json.load(file)
 
     return model, labels
@@ -156,6 +157,7 @@ def load_static_resources():
 
 @st.cache_resource
 def load_dynamic_resources():
+
     if not DYNAMIC_MODEL_PATH.exists():
         raise FileNotFoundError(
             f"LSTM model missing: {DYNAMIC_MODEL_PATH}"
@@ -171,8 +173,9 @@ def load_dynamic_resources():
     with open(
         DYNAMIC_LABEL_PATH,
         "r",
-        encoding="utf-8",
+        encoding="utf-8"
     ) as file:
+
         labels = json.load(file)
 
     return model, labels
@@ -180,6 +183,7 @@ def load_dynamic_resources():
 
 @st.cache_resource
 def load_static_dataset_index(dataset_dir: Path):
+
     index_items = []
 
     if not dataset_dir.exists():
@@ -188,6 +192,7 @@ def load_static_dataset_index(dataset_dir: Path):
     image_exts = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
     for file_path in sorted(dataset_dir.rglob("*")):
+
         if not file_path.is_file() or file_path.suffix.lower() not in image_exts:
             continue
 
@@ -213,19 +218,24 @@ def load_static_dataset_index(dataset_dir: Path):
 
 
 try:
+
     static_model, static_labels = load_static_resources()
+
     dynamic_model, dynamic_labels = load_dynamic_resources()
+
     static_dataset_index = load_static_dataset_index(STATIC_DATASET_DIR)
+
 except Exception as error:
+
     st.error(f"Model loading error: {error}")
     st.stop()
 
-
 # ============================================================
-# 6. LABEL MAP CONVERSION
+# 5. LABEL MAP CONVERSION
 # ============================================================
 
 def decode_label(prediction, labels):
+
     prediction = prediction.item() if hasattr(
         prediction, "item"
     ) else prediction
@@ -238,12 +248,15 @@ def decode_label(prediction, labels):
 
     # Mapping format: {"A": 0, "B": 1}
     for label, index in labels.items():
+
         if str(index) == prediction_string:
             return str(label)
 
     # Mapping may use numeric classes and model output indices.
     if isinstance(prediction, (int, np.integer)):
+
         values = list(labels.keys())
+
         if 0 <= int(prediction) < len(values):
             return str(values[int(prediction)])
 
@@ -251,7 +264,7 @@ def decode_label(prediction, labels):
 
 
 # ============================================================
-# 7. MEDIAPIPE HAND FEATURE EXTRACTION & LANDMARK DRAWING
+# 6. MEDIAPIPE HAND FEATURE EXTRACTION & LANDMARK DRAWING
 # ============================================================
 
 mp_hands = mp.solutions.hands
@@ -324,10 +337,11 @@ def extract_static_features(image):
 
 
 # ============================================================
-# 8. STATIC IMAGE RECOGNITION
+# 7. STATIC IMAGE RECOGNITION
 # ============================================================
 
 def predict_static_image(image):
+
     features = extract_static_features(image)
 
     if features is None:
@@ -337,24 +351,33 @@ def predict_static_image(image):
         return None, 0.0, "Invalid landmark feature count."
 
     input_data = features.reshape(1, FEATURE_COUNT)
+
     probabilities = static_model.predict_proba(input_data)[0]
+
     best_index = int(np.argmax(probabilities))
+
     predicted_class = static_model.classes_[best_index]
-    predicted_label = decode_label(predicted_class, static_labels)
+
+    predicted_label = decode_label(
+        predicted_class,
+        static_labels
+    )
+
     confidence = float(probabilities[best_index])
 
     if confidence < CONFIDENCE_THRESHOLD:
+
         return (
             "?",
             confidence,
-            "Low confidence. Please try another image.",
+            "Low confidence. Please try another image."
         )
 
     return predicted_label, confidence, None
 
 
 # ============================================================
-# 9. DYNAMIC LSTM SEQUENCE FEATURE EXTRACTION + STATIC CHECK
+# 8. DYNAMIC LSTM SEQUENCE FEATURE EXTRACTION + STATIC CHECK
 # ============================================================
 
 def extract_lstm_features_from_result(result):
@@ -445,11 +468,13 @@ def extract_sequence_features(frames):
 
 
 # ============================================================
-# 10. DYNAMIC LSTM PREDICTION (30 FRAMES + MAJORITY VOTE)
+# 9. DYNAMIC LSTM PREDICTION (30 FRAMES + MAJORITY VOTE)
 # ============================================================
 
 def predict_dynamic_sequence(frames):
+
     if len(frames) != SEQUENCE_LENGTH:
+
         return None, 0.0, (
             f"LSTM requires exactly {SEQUENCE_LENGTH} frames."
         )
@@ -459,28 +484,45 @@ def predict_dynamic_sequence(frames):
     if error:
         return None, 0.0, error
 
-    input_data = sequence.reshape(1, SEQUENCE_LENGTH, FEATURE_COUNT)
-    predictions = dynamic_model.predict(input_data, verbose=0)
+    input_data = sequence.reshape(
+        1,
+        SEQUENCE_LENGTH,
+        FEATURE_COUNT
+    )
+
+    predictions = dynamic_model.predict(
+        input_data,
+        verbose=0
+    )
+
     probabilities = predictions[0]
+
     best_index = int(np.argmax(probabilities))
 
-    lstm_letter = decode_label(best_index, dynamic_labels)
+    lstm_letter = decode_label(
+        best_index,
+        dynamic_labels
+    )
+
     lstm_conf = float(probabilities[best_index])
 
     final_letter, final_conf = majority_vote_letter(
         lstm_letter,
         lstm_conf,
-        frame_matches,
+        frame_matches
     )
 
     if final_conf < CONFIDENCE_THRESHOLD or final_letter == "?":
-        return "?", final_conf, "Low confidence prediction."
+
+        return (
+            "?",
+            final_conf,
+            "Low confidence prediction."
+        )
 
     return final_letter, final_conf, None
-
-
 # ============================================================
-# 11. PROCESS COMPLETE VIDEO INTO 30-FRAME LETTERS
+# 10. PROCESS COMPLETE VIDEO INTO 30-FRAME LETTERS
 # ============================================================
 
 def recognize_dynamic_video(frames):
@@ -512,36 +554,47 @@ def recognize_dynamic_video(frames):
 
 
 # ============================================================
-# 12. VIDEO UPLOAD FRAME EXTRACTION
+# 11. VIDEO UPLOAD FRAME EXTRACTION
 # ============================================================
 
 def read_video_frames(video_bytes, suffix):
+
     temporary_path = None
     frames = []
 
     try:
+
         with tempfile.NamedTemporaryFile(
             delete=False,
-            suffix=suffix,
+            suffix=suffix
         ) as temporary_file:
+
             temporary_file.write(video_bytes)
+
             temporary_path = temporary_file.name
 
         capture = cv2.VideoCapture(temporary_path)
 
         if not capture.isOpened():
+
             return [], "Unable to open uploaded video."
 
         frame_count = 0
 
         while len(frames) < MAX_VIDEO_FRAMES:
+
             success, frame = capture.read()
 
             if not success:
                 break
 
             if frame_count % FRAME_SAMPLE_INTERVAL == 0:
-                frame = cv2.resize(frame, (640, 480))
+
+                frame = cv2.resize(
+                    frame,
+                    (640, 480)
+                )
+
                 frames.append(frame)
 
             frame_count += 1
@@ -549,20 +602,26 @@ def read_video_frames(video_bytes, suffix):
         capture.release()
 
         if not frames:
+
             return [], "No frames found in the video."
 
         return frames, None
 
     except Exception as error:
+
         return [], str(error)
 
     finally:
+
         if temporary_path:
-            Path(temporary_path).unlink(missing_ok=True)
+
+            Path(temporary_path).unlink(
+                missing_ok=True
+            )
 
 
 # ============================================================
-# 13. STATIC DATASET MATCHING, MAJORITY VOTE & LIVE COLLECTOR
+# 12. STATIC DATASET MATCHING, MAJORITY VOTE & LIVE COLLECTOR
 # ============================================================
 
 def match_frame_to_static_dataset(frame, hands_detector=None):
@@ -619,14 +678,13 @@ def majority_vote_letter(lstm_letter, lstm_conf, frame_matches):
             lstm_conf,
         )
 
-    if frame_matches:
-        for m_letter, m_conf in frame_matches:
-            if m_letter:
-                votes.append(m_letter)
-                conf_by_letter[m_letter] = max(
-                    conf_by_letter.get(m_letter, 0.0),
-                    m_conf,
-                )
+    for m_letter, m_conf in frame_matches:
+        if m_letter:
+            votes.append(m_letter)
+            conf_by_letter[m_letter] = max(
+                conf_by_letter.get(m_letter, 0.0),
+                m_conf,
+            )
 
     if not votes:
         return "?", 0.0
@@ -643,6 +701,7 @@ def majority_vote_letter(lstm_letter, lstm_conf, frame_matches):
 
 
 class FrameCollector(VideoProcessorBase):
+
     def __init__(self):
         self.frames = []
         self.letter_buffer = []
@@ -807,9 +866,8 @@ class FrameCollector(VideoProcessorBase):
                 "quit_requested": self.quit_requested,
             }
 
-
 # ============================================================
-# 14. SESSION STATE
+# 13. SESSION STATE
 # ============================================================
 
 if "dynamic_word" not in st.session_state:
@@ -838,10 +896,11 @@ if "static_prediction" not in st.session_state:
 
 
 # ============================================================
-# 15. STATIC RECOGNITION INTERFACE
+# 14. STATIC RECOGNITION INTERFACE
 # ============================================================
 
 def static_recognition_section():
+
     st.header("1. Static ISL Alphabet Recognition")
 
     st.write(
@@ -852,55 +911,79 @@ def static_recognition_section():
     uploaded_image = st.file_uploader(
         "Upload ISL Image",
         type=["jpg", "jpeg", "png"],
-        key="static_image_upload",
+        key="static_image_upload"
     )
 
     if uploaded_image is not None:
+
         image_bytes = np.frombuffer(
             uploaded_image.getvalue(),
-            dtype=np.uint8,
+            dtype=np.uint8
         )
 
         image = cv2.imdecode(
             image_bytes,
-            cv2.IMREAD_COLOR,
+            cv2.IMREAD_COLOR
         )
 
         if image is None:
+
             st.error("Unable to read the uploaded image.")
             return
 
         st.image(
-            cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
-            caption="Uploaded ISL Image",
-            use_column_width=True,
-        )
+    cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
+    caption="Uploaded ISL Image",
+    use_column_width=True
+)
 
         if st.button(
             "Recognize Static Letter",
-            key="recognize_static",
+            key="recognize_static"
         ):
-            with st.spinner("Recognizing static ISL alphabet..."):
-                label, confidence, error = predict_static_image(image)
+
+            with st.spinner(
+                "Recognizing static ISL alphabet..."
+            ):
+
+                label, confidence, error = predict_static_image(
+                    image
+                )
 
             if error:
+
                 st.warning(error)
+
             else:
-                st.session_state.static_prediction = (label, confidence)
+
+                st.session_state.static_prediction = (
+                    label,
+                    confidence
+                )
 
     if st.session_state.static_prediction:
-        label, confidence = st.session_state.static_prediction
+
+        label, confidence = (
+            st.session_state.static_prediction
+        )
+
         st.success("Static recognition completed.")
+
         st.subheader("Predicted Letter")
+
         st.title(label)
-        st.write(f"Confidence: {confidence:.2%}")
+
+        st.write(
+            f"Confidence: {confidence:.2%}"
+        )
 
 
 # ============================================================
-# 16. DYNAMIC RECOGNITION RESULT DISPLAY
+# 15. DYNAMIC RECOGNITION RESULT DISPLAY
 # ============================================================
 
 def display_dynamic_result(results, run_gemini: bool = False):
+
     if not results:
         return
 
@@ -923,19 +1006,18 @@ def display_dynamic_result(results, run_gemini: bool = False):
         except Exception as error:
             st.session_state.corrected_dynamic_text = candidate_word
             st.warning(f"Gemini correction fallback used: {error}")
-
-
 # ============================================================
-# 17. DYNAMIC VIDEO UPLOAD
+# 16. DYNAMIC VIDEO UPLOAD
 # ============================================================
 
 def dynamic_video_upload_section():
+
     st.subheader("Upload ISL Video")
 
     uploaded_video = st.file_uploader(
         "Upload Dynamic ISL Video",
         type=["mp4", "avi", "mov", "mkv"],
-        key="dynamic_video_upload",
+        key="dynamic_video_upload"
     )
 
     if uploaded_video is None:
@@ -945,33 +1027,52 @@ def dynamic_video_upload_section():
 
     if st.button(
         "Recognize Dynamic Video",
-        key="recognize_dynamic_video",
+        key="recognize_dynamic_video"
     ):
-        suffix = Path(uploaded_video.name).suffix or ".mp4"
 
-        with st.spinner("Extracting video frames and running LSTM..."):
+        suffix = Path(
+            uploaded_video.name
+        ).suffix or ".mp4"
+
+        with st.spinner(
+            "Extracting video frames and running LSTM..."
+        ):
+
             frames, error = read_video_frames(
                 uploaded_video.getvalue(),
-                suffix,
+                suffix
             )
 
             if error:
+
                 st.error(error)
+
             else:
-                results, error = recognize_dynamic_video(frames)
+
+                results, error = recognize_dynamic_video(
+                    frames
+                )
 
                 if error:
+
                     st.warning(error)
+
                 else:
+
                     display_dynamic_result(results)
-                    st.success("Dynamic LSTM recognition completed.")
+
+                    st.success(
+                        "Dynamic LSTM recognition completed."
+                    )
+
 
 
 # ============================================================
-# 18. DYNAMIC LIVE WEBCAM (R / N / S / Q)
+# 17. DYNAMIC LIVE WEBCAM (R / N / S / Q)
 # ============================================================
 
 def dynamic_webcam_section():
+
     st.subheader("Live Dynamic ISL Recognition (30 Frames Per Letter)")
     st.info(
         "**R**: Start Recording | **N**: Next Letter | "
@@ -1048,12 +1149,12 @@ def dynamic_webcam_section():
             + "**"
         )
 
-
 # ============================================================
-# 19. OUTPUT TEXT DISPLAY & SPEECH
+# 18. OUTPUT TEXT DISPLAY & SPEECH (🔊)
 # ============================================================
 
 def dynamic_language_section():
+
     st.divider()
     st.header("Output Text & Voice")
 
@@ -1085,10 +1186,11 @@ def dynamic_language_section():
 
 
 # ============================================================
-# 20. DYNAMIC RECOGNITION INTERFACE
+# 19. DYNAMIC RECOGNITION INTERFACE
 # ============================================================
 
 def dynamic_recognition_section():
+
     st.header("2. Dynamic ISL Alphabet Recognition")
 
     if st.session_state.clear_dynamic_flag:
@@ -1125,31 +1227,32 @@ def dynamic_recognition_section():
 
         if st.button("Clear Dynamic Result", key="clear_dynamic_result"):
             st.session_state.clear_dynamic_flag = True
-
-
 # ============================================================
-# 21. MAIN APPLICATION
+# 20. MAIN APPLICATION
 # ============================================================
 
 mode = st.radio(
     "Choose Recognition Mode",
     [
         "Static Recognition",
-        "Dynamic Recognition",
+        "Dynamic Recognition"
     ],
-    horizontal=True,
+    horizontal=True
 )
 
 st.divider()
 
 if mode == "Static Recognition":
+
     static_recognition_section()
+
 else:
+
     dynamic_recognition_section()
 
 
 # ============================================================
-# 22. FOOTER
+# 21. FOOTER
 # ============================================================
 
 st.divider()
