@@ -58,9 +58,7 @@ def ensure_models_downloaded():
     models_dir.mkdir(parents=True, exist_ok=True)
     model_files = {
         models_dir / "isl_ensemble.joblib": "https://drive.google.com/uc?id=1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK",
-        models_dir / "random_forest.joblib": "https://drive.google.com/uc?id=14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF",
-        models_dir / "knn.joblib": "https://drive.google.com/uc?id=1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk",
-    }
+       
     for path, url in model_files.items():
         if not path.exists() or path.stat().st_size < 1024 * 1024:
             with st.spinner(f"Downloading {path.name}..."):
