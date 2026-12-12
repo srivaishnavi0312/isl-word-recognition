@@ -11,6 +11,24 @@ import joblib
 import mediapipe as mp
 import numpy as np
 import streamlit as st
+import os
+import gdown
+import streamlit as st
+
+@st.cache_resource
+def ensure_models_downloaded():
+    os.makedirs("models", exist_ok=True)
+    model_files = {
+        "models/isl_ensemble.joblib": "https://drive.google.com/uc?id=1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK",
+        "models/random_forest.joblib": "https://drive.google.com/uc?id=14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF",
+        "models/knn.joblib": "https://drive.google.com/uc?id=1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk",
+    }
+    for path, url in model_files.items():
+        if not os.path.exists(path):
+            with st.spinner(f"Downloading {os.path.basename(path)}..."):
+                gdown.download(url, path, quiet=False)
+
+ensure_models_downloaded()
 
 from streamlit_webrtc import (
     VideoProcessorBase,
