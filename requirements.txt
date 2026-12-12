@@ -16,10 +16,10 @@ numpy==1.26.4
 matplotlib==3.9.2
 seaborn==0.13.2
 
-# Web Application & Streaming
+## Web Application & Streaming
 streamlit==1.39.0
 streamlit-webrtc==0.53.0
-pyarrow
+pyarrow==17.0.0
 av
 
 # Google Gemini API & Environment
