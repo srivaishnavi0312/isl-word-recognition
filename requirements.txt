@@ -1,36 +1,32 @@
+
 # Computer Vision
-opencv-python-headless
-mediapipe
+opencv-python==4.10.0.84
+mediapipe==0.10.21
 
 # Deep Learning
-tensorflow
+tensorflow==2.15.1
 
 # Machine Learning
-scikit-learn
-joblib
+scikit-learn==1.5.2
 
 # Numerical Computing
-numpy
+numpy==1.26.4
 
 # Data Visualization
-matplotlib
-seaborn
+matplotlib==3.9.2
+seaborn==0.13.2
 
 # Web Application
-streamlit
+streamlit==1.39.0
 
 # Google Gemini API
-google-genai
+google-genai==1.0.0
 
-# Text-to-Speech (or keep pyttsx3 if espeak is in packages.txt)
-gTTS
+# Offline Text-to-Speech
+pyttsx3==2.98
 
 # Video Processing
-imageio[ffmpeg]
+imageio[ffmpeg]==2.36.0
 
 # Supporting Libraries
-Pillow
-libgl1
-libglib2.0-0
-espeak
-libespeak1
+Pillow==10.4.0
