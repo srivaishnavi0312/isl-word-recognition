@@ -19,9 +19,9 @@ import streamlit as st
 def ensure_models_downloaded():
     os.makedirs("models", exist_ok=True)
     model_files = {
-        "models/isl_ensemble.joblib": "https://drive.google.com/uc?id=1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK",
-        "models/random_forest.joblib": "https://drive.google.com/uc?id=14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF",
-        "models/knn.joblib": "https://drive.google.com/uc?id=1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk",
+        "models/isl_ensemble.joblib": "https://drive.google.com/file/d/1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK/view?usp=sharing",
+        "models/random_forest.joblib": "https://drive.google.com/file/d/14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF/view?usp=sharing",
+        "models/knn.joblib": "https://drive.google.com/file/d/1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk/view?usp=sharing",
     }
     for path, url in model_files.items():
         if not os.path.exists(path) or os.path.getsize(path) < 1024 * 1024:
