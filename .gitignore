@@ -26,3 +26,4 @@ Thumbs.db
 models/isl_ensemble.joblib
 models/knn.joblib
 models/random_forest.joblib
+*.joblib
