@@ -1,8 +1,9 @@
+import gc
 import importlib.util
 import json
 import tempfile
 import threading
-from collections import Counter
+from collections import Counter, deque
 from pathlib import Path
 
 import av
@@ -57,8 +58,6 @@ def ensure_models_downloaded():
     models_dir.mkdir(parents=True, exist_ok=True)
     model_files = {
         models_dir / "isl_ensemble.joblib": "https://drive.google.com/uc?id=1jKztuBVZEIV42RkuKTrNB7DsZyqFUrMK",
-        models_dir / "random_forest.joblib": "https://drive.google.com/uc?id=14DU-Ou_pErv76BNFSgoajM2-XWDqZYZF",
-        models_dir / "knn.joblib": "https://drive.google.com/uc?id=1v8SPX2lsZnzotJmcPuzOFrCXSJOO8rBk",
     }
     for path, url in model_files.items():
         if not path.exists() or path.stat().st_size < 1024 * 1024:
@@ -256,7 +255,13 @@ def decode_label(prediction, labels):
 mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 mp_drawing_styles = mp.solutions.drawing_styles
-
+@st.cache_resource
+def get_static_hands_detector():
+    return mp_hands.Hands(
+        static_image_mode=True,
+        max_num_hands=2,
+        min_detection_confidence=0.5,
+    )
 
 def draw_hand_landmarks(image, result):
     if result and result.multi_hand_landmarks:
@@ -309,12 +314,7 @@ def extract_features_from_result(result):
 
 def extract_static_features(image):
     rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    with mp_hands.Hands(
-        static_image_mode=True,
-        max_num_hands=2,
-        min_detection_confidence=0.5,
-    ) as hands:
-        result = hands.process(rgb_image)
+    result = get_static_hands_detector().process(rgb_image)
 
     if not result.multi_hand_landmarks:
         return None
@@ -460,7 +460,7 @@ def predict_dynamic_sequence(frames):
         return None, 0.0, error
     dynamic_model, dynamic_labels = load_dynamic_resources()
     input_data = sequence.reshape(1, SEQUENCE_LENGTH, FEATURE_COUNT)
-    predictions = dynamic_model.predict(input_data, verbose=0)
+    predictions = dynamic_model(input_data, training=False).numpy()
     probabilities = predictions[0]
     best_index = int(np.argmax(probabilities))
 
@@ -565,6 +565,10 @@ def read_video_frames(video_bytes, suffix):
 # 13. STATIC DATASET MATCHING, MAJORITY VOTE & LIVE COLLECTOR
 # ============================================================
 
+# ============================================================
+# 13. STATIC DATASET MATCHING, MAJORITY VOTE & LIVE COLLECTOR
+# ============================================================
+
 def match_frame_to_static_dataset(frame, hands_detector=None):
     """Matches a single BGR frame against static_dataset_index (or static_model)."""
     rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -595,7 +599,7 @@ def match_frame_to_static_dataset(frame, hands_detector=None):
 
         if best_label is not None and best_score >= CONFIDENCE_THRESHOLD:
             return best_label, max(0.0, min(1.0, best_score))
-    static_model, static_labels = load_static_resources()
+
     probs = static_model.predict_proba(feats.reshape(1, FEATURE_COUNT))[0]
     best_idx = int(np.argmax(probs))
     label = decode_label(static_model.classes_[best_idx], static_labels)
@@ -644,9 +648,8 @@ def majority_vote_letter(lstm_letter, lstm_conf, frame_matches):
 
 class FrameCollector(VideoProcessorBase):
     def __init__(self):
-        self.frames = []
-        self.letter_buffer = []
-        self.letter_frame_samples = []
+        self.letter_buffer = deque(maxlen=SEQUENCE_LENGTH)
+        self.letter_frame_samples = deque(maxlen=SEQUENCE_LENGTH)
         self.saved_letters = []
         self.frame_count = 0
         self.detected_frames = 0
@@ -699,29 +702,41 @@ class FrameCollector(VideoProcessorBase):
             self.is_stopped = True
             self.quit_requested = True
 
+    def reset_session(self):
+        with self.lock:
+            self.letter_buffer.clear()
+            self.letter_frame_samples.clear()
+            self.saved_letters.clear()
+            self.current_letter = ""
+            self.confidence = 0.0
+            self.is_recording = False
+            self.is_stopped = False
+            self.quit_requested = False
+        gc.collect()
+
     def _predict_buffer_locked(self):
         if len(self.letter_buffer) < 15:
             return
 
-        # Pad or trim to SEQUENCE_LENGTH (30) frames for LSTM
-        buf = list(self.letter_buffer[:SEQUENCE_LENGTH])
+        buf = list(self.letter_buffer)[:SEQUENCE_LENGTH]
         if len(buf) < SEQUENCE_LENGTH:
             buf.extend([buf[-1]] * (SEQUENCE_LENGTH - len(buf)))
 
         seq = np.asarray(buf, dtype=np.float32)
         if seq.shape != (SEQUENCE_LENGTH, FEATURE_COUNT):
             return
-        dynamic_model, dynamic_labels = load_dynamic_resources()
-        probs = dynamic_model.predict(
+
+        probs = dynamic_model(
             seq.reshape(1, SEQUENCE_LENGTH, FEATURE_COUNT),
-            verbose=0,
-        )[0]
+            training=False,
+        ).numpy()[0]
         best_idx = int(np.argmax(probs))
         lstm_letter = decode_label(best_idx, dynamic_labels)
         lstm_conf = float(probs[best_idx])
 
         frame_matches = []
-        for sample_img in self.letter_frame_samples[::5]:
+        samples_list = list(self.letter_frame_samples)
+        for sample_img in samples_list[::5]:
             m_letter, m_conf = match_frame_to_static_dataset(sample_img)
             if m_letter:
                 frame_matches.append((m_letter, m_conf))
@@ -751,8 +766,6 @@ class FrameCollector(VideoProcessorBase):
             self.frame_count += 1
             if result.multi_hand_landmarks:
                 self.detected_frames += 1
-
-            self.frames.append(image.copy())
 
             if self.is_recording and not self.is_stopped:
                 self.letter_buffer.append(features)
@@ -795,7 +808,6 @@ class FrameCollector(VideoProcessorBase):
     def get_snapshot(self):
         with self.lock:
             return {
-                "frames": [f.copy() for f in self.frames],
                 "received": self.frame_count,
                 "detected": self.detected_frames,
                 "buffer_count": len(self.letter_buffer),
@@ -1024,6 +1036,7 @@ def dynamic_webcam_section():
             latest_snap["saved_letters"]
             or st.session_state.pending_webcam_results
         )
+        processor.reset_session()
         if final_letters:
             with st.spinner("Running Gemini correction on predicted word..."):
                 display_dynamic_result(final_letters, run_gemini=True)
@@ -1098,6 +1111,7 @@ def dynamic_recognition_section():
         st.session_state.pending_webcam_results = []
         st.session_state.sync_dynamic_input = True
         st.session_state.clear_dynamic_flag = False
+        gc.collect()
 
     input_method = st.radio(
         "Select Dynamic Input Method",
