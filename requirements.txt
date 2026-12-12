@@ -12,3 +12,4 @@ gTTS
 imageio[ffmpeg]
 Pillow
 av
+streamlit-webrtc
