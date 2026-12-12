@@ -328,7 +328,7 @@ def extract_static_features(image):
 
 def predict_static_image(image):
     features = extract_static_features(image)
-    static_model, static_labels = load_static_resources()0
+    static_model, static_labels = load_static_resources()
 
     if features is None:
         return None, 0.0, "No hand detected in the image."
