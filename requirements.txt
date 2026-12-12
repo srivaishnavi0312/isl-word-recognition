@@ -7,7 +7,7 @@ tensorflow==2.15.1
 
 # Machine Learning (Pinned to match saved .joblib models)
 scikit-learn==1.5.2
-joblib
+joblib==1.6.0
 
 # Numerical Computing (Pinned to match saved .joblib models)
 numpy==1.26.4
@@ -16,22 +16,22 @@ numpy==1.26.4
 matplotlib==3.9.2
 seaborn==0.13.2
 
-## Web Application & Streaming
+# Web Application & Streaming
 streamlit==1.39.0
-streamlit-webrtc==0.53.0
+streamlit-webrtc==0.48.1
 pyarrow==17.0.0
-av
+av==18.1.1
 
 # Google Gemini API & Environment
 google-genai==1.0.0
-python-dotenv
+python-dotenv==1.2.4
 
 # Offline Text-to-Speech
 pyttsx3==2.98
 
 # Video Processing & Model Download
 imageio[ffmpeg]==2.36.0
-gdown
+gdown==5.2.0
 
 # Supporting Libraries
 Pillow==10.4.0

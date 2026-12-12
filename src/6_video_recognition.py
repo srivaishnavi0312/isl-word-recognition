@@ -214,7 +214,7 @@ def load_static_dataset_index(dataset_dir: Path):
 try:
     static_model, static_labels = load_static_resources()
     dynamic_model, dynamic_labels = load_dynamic_resources()
-    static_dataset_index = load_static_dataset_index(STATIC_DATASET_DIR)
+    static_dataset_index = []
 except Exception as error:
     st.error(f"Model loading error: {error}")
     st.stop()
